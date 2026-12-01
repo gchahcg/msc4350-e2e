@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,6 +28,9 @@ import (
 )
 
 var injectServer *http.Server
+
+// loginLock serializes get-or-create of the test user's login.
+var loginLock sync.Mutex
 
 type injectRequest struct {
 	// UserMXID is the Matrix user who owns the login and receives the message.
@@ -99,13 +103,18 @@ func (c *Connector) inject(ctx context.Context, req *injectRequest) (*injectResp
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	loginID := networkid.UserLoginID("fake-" + strings.TrimPrefix(strings.SplitN(string(req.UserMXID), ":", 2)[0], "@"))
+	// Concurrent injects for the same user (T6) must not race on creating the login,
+	// bridgev2 rejects that with ErrLoginChangedConcurrently. The ghost registration under test is untouched.
+	loginLock.Lock()
 	login := c.br.GetCachedUserLoginByID(loginID)
 	if login == nil {
 		login, err = user.NewLogin(ctx, &database.UserLogin{ID: loginID, RemoteName: string(req.UserMXID)}, nil)
 		if err != nil {
+			loginLock.Unlock()
 			return nil, fmt.Errorf("failed to create login: %w", err)
 		}
 	}
+	loginLock.Unlock()
 	portalID := req.Portal
 	if portalID == "" {
 		portalID = req.Ghost
