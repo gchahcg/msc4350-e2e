@@ -37,4 +37,4 @@ require (
 	maunium.net/go/mauflag v1.0.0 // indirect
 )
 
-replace maunium.net/go/mautrix => github.com/gchahcg/go v0.31.1-0.20261130031719-741fdc497246
+replace maunium.net/go/mautrix => github.com/gchahcg/go v0.31.1-0.20261203034736-1c3c9abe5e6e
